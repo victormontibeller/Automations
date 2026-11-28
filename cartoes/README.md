@@ -136,9 +136,11 @@ email only. Enabled recipients must not share a WhatsApp number; use a single
 recipient entry for a joint report. Keep real numbers in the private configuration.
 
 After opting in with `"whatsapp_enabled": true`, regular and scheduled `--send`
-runs send the existing Gmail messages first, then send each personal summary
-as a PNG via `hermes send` to its WhatsApp number. The PNG is rendered locally
-from the same HTML as the email, not from the plain-text alternative. If Gmail fails, the WhatsApp
+runs send the existing Gmail messages first, then send one WhatsApp message
+per recipient via `hermes send`. Only the statement table is rendered as a PNG
+from the same HTML as the email. The greeting, balance note, payment instructions,
+and signature are editable/copyable text in the image caption, not a second message.
+If Gmail fails, the WhatsApp
 phase does not run; earlier accepted emails stay recorded. The schedule and reference
 months are unchanged. Previews and `--test-to` never send to WhatsApp. The
 automation expects the installed Hermes CLI and the running WhatsApp bridge on
@@ -157,7 +159,7 @@ delivery, explicitly select the reference month and the exact recipient sheet:
   --recipient SHEET_NAME --test-whatsapp
 ```
 
-This sends the selected real report with a test banner to the recipient's configured
+This sends the selected real report with a test warning in the caption to the recipient's configured
 number, even when scheduled WhatsApp delivery is off. The temporary image is private
 and cleaned up after the attempt. The destination number is a local process argument.
 An accepted send is not proof that the recipient read it.

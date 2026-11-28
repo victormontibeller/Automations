@@ -30,6 +30,10 @@ def greeting_paragraphs(report: Report) -> tuple[str, str, str, str]:
     )
 
 
+def balance_status(report: Report) -> str:
+    return "Saldo quitado." if report.balance == ZERO else "Crédito a seu favor." if report.balance < ZERO else ""
+
+
 def render_html(report: Report) -> str:
     """Use inline table styles supported by Gmail, without scripts or remote assets."""
     number = "text-align:right;white-space:nowrap;"
@@ -57,7 +61,7 @@ def render_html(report: Report) -> str:
     rows.append(summary_row("TOTAL", report.spending, True))
     rows.extend(summary_row("PAGAMENTOS", amount) for amount in (report.payments or (ZERO,)))
     rows.append(summary_row("TOTAL GERAL", report.balance, True))
-    status = "Saldo quitado." if report.balance == ZERO else "Crédito a seu favor." if report.balance < ZERO else ""
+    status = balance_status(report)
     status_paragraph = f'<p style="font-size:14px;margin:12px 0 4px;">{status}</p>' if status else ""
     title = f"Cartão {report.card.upper()} {report.month}"
     heads = "".join(

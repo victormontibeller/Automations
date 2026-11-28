@@ -43,17 +43,23 @@ class WhatsAppTests(unittest.TestCase):
         image = self.path.parent / 'report.png'
         image.touch()
         with patch.object(whatsapp.subprocess, 'run', return_value=result) as process:
-            self.assertEqual(whatsapp.send_image(number, image, 'fake-hermes'), 'fake-id')
+            self.assertEqual(whatsapp.send_image(number, image, 'fake-hermes', caption='Olá!'), 'fake-id')
             args, kwargs = process.call_args
             self.assertEqual(args[0], ['fake-hermes', 'send', '--json', '--to',
                                       f'whatsapp:{number}@s.whatsapp.net', '--file', '-'])
-            self.assertEqual(kwargs['input'], f'MEDIA:{image}')
+            self.assertEqual(kwargs['input'], f'Olá!\n\nMEDIA:{image}')
 
     def test_cli_skip_is_not_delivery_confirmation(self):
         result = CompletedProcess([], 0, '{"skipped":true}', '')
         with patch.object(whatsapp.subprocess, 'run', return_value=result):
             with self.assertRaisesRegex(ReportError, 'não retornou'):
-                whatsapp.send_image('5511900000001', self.path.parent / 'report.png', 'fake-hermes')
+                whatsapp.send_image('5511900000001', self.path.parent / 'report.png', 'fake-hermes', caption='Olá!')
+
+    def test_rejects_caption_that_would_split_the_message(self):
+        with patch.object(whatsapp.subprocess, 'run') as process:
+            with self.assertRaisesRegex(ReportError, 'legenda'):
+                whatsapp.send_image('5511900000001', self.path.parent / 'report.png', 'fake-hermes', caption='A' * 4097)
+            process.assert_not_called()
 
     def test_missing_number_does_not_connect(self):
         self.data['recipients'][0].pop('whatsapp')
@@ -103,7 +109,10 @@ class WhatsAppTests(unittest.TestCase):
             args = sender.call_args.args
             self.assertEqual(args[0], '5511900000001')
             self.assertEqual(args[1].suffix, '.png')
-            renderer.assert_called_once_with(report, args[1], test=False)
+            renderer.assert_called_once_with(report, args[1])
+            sender.assert_called_once_with(args[0], args[1], 'fake-hermes', caption=whatsapp.report_caption(report))
+            self.assertIn('Olá, Pessoa01!', sender.call_args.kwargs['caption'])
+            self.assertNotIn('TOTAL GERAL', sender.call_args.kwargs['caption'])
 
     def test_manual_image_test_sends_only_selected_whatsapp_and_leaves_no_ledger(self):
         settings = config.load_settings(self.path)
@@ -118,5 +127,6 @@ class WhatsAppTests(unittest.TestCase):
                                          recipient='Pessoa01', test_whatsapp=True), 0)
             email.assert_not_called()
             sender.assert_called_once()
-            renderer.assert_called_once_with(report, sender.call_args.args[1], test=True)
+            renderer.assert_called_once_with(report, sender.call_args.args[1])
+            self.assertTrue(sender.call_args.kwargs['caption'].startswith('TESTE'))
         self.assertFalse(delivery_path(settings, 'whatsapp').exists())

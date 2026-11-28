@@ -137,22 +137,36 @@ recipient entry for a joint report. Keep real numbers in the private configurati
 
 After opting in with `"whatsapp_enabled": true`, regular and scheduled `--send`
 runs send the existing Gmail messages first, then send each personal summary
-as text via `hermes send` to its WhatsApp number. If Gmail fails, the WhatsApp
+as a PNG via `hermes send` to its WhatsApp number. The PNG is rendered locally
+from the same HTML as the email, not from the plain-text alternative. If Gmail fails, the WhatsApp
 phase does not run; earlier accepted emails stay recorded. The schedule and reference
 months are unchanged. Previews and `--test-to` never send to WhatsApp. The
 automation expects the installed Hermes CLI and the running WhatsApp bridge on
-the same machine. Hermes may mirror the full report in the target chat's local
-gateway transcript, where it can become context in later agent turns. The report
-body is passed via stdin, but the destination number is a local process argument.
+the same machine, plus the optional local renderer:
+
+```bash
+.venv/bin/python -m pip install '.[whatsapp]'
+.venv/bin/python -m playwright install --with-deps --only-shell chromium
+```
+
+For a single-person WhatsApp check without sending Gmail or recording a scheduled
+delivery, explicitly select the reference month and the exact recipient sheet:
+
+```bash
+.venv/bin/python cartoes.py --config config.json --card black --month YYYY-MM \
+  --recipient SHEET_NAME --test-whatsapp
+```
+
+This sends the selected real report with a test banner to the recipient's configured
+number, even when scheduled WhatsApp delivery is off. The temporary image is private
+and cleaned up after the attempt. The destination number is a local process argument.
 An accepted send is not proof that the recipient read it.
 
 Use `--history --channel whatsapp` to inspect the separate WhatsApp history.
 After checking the actual chat, use `--resolve sent` or `--resolve not-sent`
 with `--channel whatsapp`, `--month`, `--card`, and `--recipient` to reconcile an
 uncertain send. An unresolved send blocks the WhatsApp batch until reconciled.
-If only part of a long report arrived, check the chat before choosing what to
-do: replaying the whole report can duplicate the parts that did arrive. Previously
-accepted Gmail messages are not resent when retrying the same batch.
+Previously accepted Gmail messages are not resent when retrying the same batch.
 
 Depois de configurar o Gmail, envie inicialmente **um resumo apenas para você**:
 

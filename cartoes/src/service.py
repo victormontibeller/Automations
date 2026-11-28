@@ -25,7 +25,8 @@ def input_workbook_bytes(settings: Settings, month: str) -> bytes:
 def run(config_path: Path, *, card: str | None = None,
         requested_month: str | None = None, recipient: str | None = None,
         send: bool = False, history: bool = False, resolve: str | None = None,
-        test_to: str | None = None, scheduled: bool = False, channel: str = "gmail") -> int:
+        test_to: str | None = None, scheduled: bool = False, channel: str = "gmail",
+        test_whatsapp: bool = False) -> int:
     """Run one request; previews/history never connect to Gmail.
 
     Stage names and exit codes are part of the existing operational contract.
@@ -36,6 +37,8 @@ def run(config_path: Path, *, card: str | None = None,
     stage = "configuração"
     try:
         settings = config.load_settings(config_path)
+        if test_whatsapp and (not recipient or scheduled or test_to or send or history or resolve):
+            raise ReportError("--test-whatsapp exige --recipient e não aceita outros modos nem --scheduled.")
         if card is not None and card not in scheduling.CARDS:
             raise ReportError("Informe --card black ou --card latam.")
         if requested_month:
@@ -71,7 +74,12 @@ def run(config_path: Path, *, card: str | None = None,
             if not reports:
                 raise ReportError("Aba pessoal não cadastrada ou desativada.")
         active = [r for r in reports if r.has_movement]
-        if send:
+        if test_whatsapp:
+            if len(active) != 1:
+                raise ReportError("O destinatário não tem movimento neste cartão e mês; nada foi enviado.")
+            message_id = whatsapp.send_test(active[0])
+            print(f"Teste {card.upper()} {month}: imagem aceita pelo WhatsApp; ID {message_id}.")
+        elif send:
             stage = "envio dos resumos"
             source_hash = hashlib.sha256(source_bytes).hexdigest()
             count, skipped = delivery.send_reports(active, settings, source_hash, test_to=test_to)

@@ -9,6 +9,9 @@ description = "Resumos individuais de cartões para envio mensal pelo Hermes"
 requires-python = ">=3.11"
 dependencies = ["openpyxl==3.1.5", "automation-core==0.1.0"]
 
+[project.optional-dependencies]
+whatsapp = ["playwright>=1.50,<2"]
+
 [project.scripts]
 cartoes = "resumos_cartoes.cli:main"
 

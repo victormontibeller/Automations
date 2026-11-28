@@ -18,6 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="Gerar prévias, sem Gmail (padrão)")
     mode.add_argument("--send", action="store_true", help="Enviar mensagens")
+    mode.add_argument("--test-whatsapp", action="store_true", help="Enviar imagem de conferência só ao --recipient informado; sem Gmail")
     mode.add_argument("--history", action="store_true", help="Consultar o histórico")
     mode.add_argument("--resolve", choices=("sent", "not-sent"), help="Resolver resultado incerto após conferir o canal")
     parser.add_argument("--channel", choices=("gmail", "whatsapp"), default="gmail", help="Canal para --history ou --resolve")
@@ -28,4 +29,5 @@ def main(argv: list[str] | None = None) -> int:
         args.config, card=args.card, requested_month=args.month,
         recipient=args.recipient, send=args.send, history=args.history,
         resolve=args.resolve, test_to=args.test_to, scheduled=args.scheduled, channel=args.channel,
+        test_whatsapp=args.test_whatsapp,
     )

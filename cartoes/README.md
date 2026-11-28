@@ -128,6 +128,32 @@ o lote; resultados em cache não são usados como substituto. Espera-se uma linh
 
 ### 3. Testar o e-mail e enviar
 
+**Optional WhatsApp delivery.** Keep `whatsapp_enabled` off until the local
+Hermes gateway is connected to the intended WhatsApp account and the recipient
+numbers have been verified. Set each optional `recipients[].whatsapp` to its
+international number, with the `+` prefix. A missing or `null` number means
+email only. Enabled recipients must not share a WhatsApp number; use a single
+recipient entry for a joint report. Keep real numbers in the private configuration.
+
+After opting in with `"whatsapp_enabled": true`, regular and scheduled `--send`
+runs send the existing Gmail messages first, then send each personal summary
+as text via `hermes send` to its WhatsApp number. If Gmail fails, the WhatsApp
+phase does not run; earlier accepted emails stay recorded. The schedule and reference
+months are unchanged. Previews and `--test-to` never send to WhatsApp. The
+automation expects the installed Hermes CLI and the running WhatsApp bridge on
+the same machine. Hermes may mirror the full report in the target chat's local
+gateway transcript, where it can become context in later agent turns. The report
+body is passed via stdin, but the destination number is a local process argument.
+An accepted send is not proof that the recipient read it.
+
+Use `--history --channel whatsapp` to inspect the separate WhatsApp history.
+After checking the actual chat, use `--resolve sent` or `--resolve not-sent`
+with `--channel whatsapp`, `--month`, `--card`, and `--recipient` to reconcile an
+uncertain send. An unresolved send blocks the WhatsApp batch until reconciled.
+If only part of a long report arrived, check the chat before choosing what to
+do: replaying the whole report can duplicate the parts that did arrive. Previously
+accepted Gmail messages are not resent when retrying the same batch.
+
 Depois de configurar o Gmail, envie inicialmente **um resumo apenas para você**:
 
 ```bash

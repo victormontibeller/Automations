@@ -7,7 +7,7 @@ from io import BytesIO
 from pathlib import Path
 import sys
 
-from . import alerts, config, delivery, drive, ledger, previews, scheduling, workbook
+from . import alerts, config, delivery, drive, ledger, previews, scheduling, whatsapp, workbook
 from .config import Settings
 from .errors import ReportError
 
@@ -25,7 +25,8 @@ def input_workbook_bytes(settings: Settings, month: str) -> bytes:
 def run(config_path: Path, *, card: str | None = None,
         requested_month: str | None = None, recipient: str | None = None,
         send: bool = False, history: bool = False, resolve: str | None = None,
-        test_to: str | None = None, scheduled: bool = False) -> int:
+        test_to: str | None = None, scheduled: bool = False, channel: str = "gmail",
+        test_whatsapp: bool = False) -> int:
     """Run one request; previews/history never connect to Gmail.
 
     Stage names and exit codes are part of the existing operational contract.
@@ -36,6 +37,8 @@ def run(config_path: Path, *, card: str | None = None,
     stage = "configuração"
     try:
         settings = config.load_settings(config_path)
+        if test_whatsapp and (not recipient or scheduled or test_to or send or history or resolve):
+            raise ReportError("--test-whatsapp exige --recipient e não aceita outros modos nem --scheduled.")
         if card is not None and card not in scheduling.CARDS:
             raise ReportError("Informe --card black ou --card latam.")
         if requested_month:
@@ -43,8 +46,10 @@ def run(config_path: Path, *, card: str | None = None,
         if history or resolve:
             if scheduled or test_to:
                 raise ReportError("Histórico não aceita --scheduled ou --test-to.")
-            ledger.maintain_ledger(settings, requested_month, card, recipient, resolve)
+            ledger.maintain_ledger(settings, requested_month, card, recipient, resolve, channel=channel)
             return 0
+        if channel != "gmail":
+            raise ReportError("--channel é aceito apenas com --history ou --resolve.")
         if not card:
             raise ReportError("Informe --card black ou --card latam.")
         if scheduled:
@@ -69,10 +74,20 @@ def run(config_path: Path, *, card: str | None = None,
             if not reports:
                 raise ReportError("Aba pessoal não cadastrada ou desativada.")
         active = [r for r in reports if r.has_movement]
-        if send:
+        if test_whatsapp:
+            if len(active) != 1:
+                raise ReportError("O destinatário não tem movimento neste cartão e mês; nada foi enviado.")
+            message_id = whatsapp.send_test(active[0])
+            print(f"Teste {card.upper()} {month}: imagem aceita pelo WhatsApp; ID {message_id}.")
+        elif send:
             stage = "envio dos resumos"
-            count, skipped = delivery.send_reports(active, settings, hashlib.sha256(source_bytes).hexdigest(), test_to=test_to)
+            source_hash = hashlib.sha256(source_bytes).hexdigest()
+            count, skipped = delivery.send_reports(active, settings, source_hash, test_to=test_to)
             print(f"{card.upper()} {month}: {count} mensagens {'de teste ' if test_to else ''}aceitas pela API do Gmail; {skipped} já enviadas; {len(reports) - len(active)} sem movimento.")
+            if settings.whatsapp_enabled and test_to is None:
+                stage = "envio por WhatsApp"
+                count, skipped, missing = whatsapp.send_reports(active, settings, source_hash)
+                print(f"WhatsApp {card.upper()} {month}: {count} mensagens aceitas pelo Hermes; {skipped} já enviadas; {missing} sem número.")
         else:
             folder = settings.output_dir / month / card
             previews.write_previews(active, folder)

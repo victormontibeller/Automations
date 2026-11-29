@@ -16,6 +16,7 @@ class Recipient:
     participant: str
     email: str | None
     enabled: bool = True
+    whatsapp: str | None = None
 
 
 @dataclass(frozen=True)

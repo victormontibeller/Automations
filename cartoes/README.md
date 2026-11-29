@@ -128,6 +128,48 @@ o lote; resultados em cache não são usados como substituto. Espera-se uma linh
 
 ### 3. Testar o e-mail e enviar
 
+**Optional WhatsApp delivery.** Keep `whatsapp_enabled` off until the local
+Hermes gateway is connected to the intended WhatsApp account and the recipient
+numbers have been verified. Set each optional `recipients[].whatsapp` to its
+international number, with the `+` prefix. A missing or `null` number means
+email only. Enabled recipients must not share a WhatsApp number; use a single
+recipient entry for a joint report. Keep real numbers in the private configuration.
+
+After opting in with `"whatsapp_enabled": true`, regular and scheduled `--send`
+runs send the existing Gmail messages first, then send one WhatsApp message
+per recipient via `hermes send`. Only the statement table is rendered as a PNG
+from the same HTML as the email. The greeting, balance note, payment instructions,
+and signature are editable/copyable text in the image caption, not a second message.
+If Gmail fails, the WhatsApp
+phase does not run; earlier accepted emails stay recorded. The schedule and reference
+months are unchanged. Previews and `--test-to` never send to WhatsApp. The
+automation expects the installed Hermes CLI and the running WhatsApp bridge on
+the same machine, plus the optional local renderer:
+
+```bash
+.venv/bin/python -m pip install '.[whatsapp]'
+.venv/bin/python -m playwright install --with-deps --only-shell chromium
+```
+
+For a single-person WhatsApp check without sending Gmail or recording a scheduled
+delivery, explicitly select the reference month and the exact recipient sheet:
+
+```bash
+.venv/bin/python cartoes.py --config config.json --card black --month YYYY-MM \
+  --recipient SHEET_NAME --test-whatsapp
+```
+
+This sends the selected real report with a test warning in the caption to the recipient's configured
+number, even when scheduled WhatsApp delivery is off. The temporary image is private
+and cleaned up after the attempt. The destination number is a local process argument.
+An accepted send is not proof that the recipient read it.
+
+Use `--history --channel whatsapp` to inspect the separate WhatsApp history.
+After checking the actual chat, use `--resolve sent` or `--resolve not-sent`
+with `--channel whatsapp`, `--month`, `--card`, and `--recipient` to reconcile an
+uncertain send. An unresolved send blocks the WhatsApp batch until reconciled.
+Previously accepted Gmail messages are not resent when retrying the same batch.
+
 Depois de configurar o Gmail, envie inicialmente **um resumo apenas para você**:
 
 ```bash

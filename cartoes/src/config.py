@@ -27,6 +27,7 @@ class Settings:
     owner_name: str | None = None
     payment_footer: str | None = None
     personal_copy_email: str | None = None
+    whatsapp_enabled: bool = False
 
 
 def _clean_string(value: object, label: str) -> str:
@@ -53,6 +54,16 @@ def hermes_home() -> Path:
     return Path(configured).expanduser() if configured else Path.home() / ".hermes"
 
 
+def whatsapp_number(value: object, sheet: str) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str) and re.fullmatch(r"\+[1-9][0-9 ()-]*[0-9]", value):
+        digits = re.sub(r"[^0-9]", "", value)
+        if 8 <= len(digits) <= 15:
+            return digits
+    raise ReportError(f"WhatsApp inválido no cadastro de {sheet}; use +DDI e número.")
+
+
 def load_settings(path: Path) -> Settings:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -72,7 +83,7 @@ def load_settings(path: Path) -> Settings:
         enabled = item.get("enabled", True)
         if not isinstance(enabled, bool):
             raise ReportError(f"enabled deve ser true ou false em {sheet}.")
-        recipients.append(Recipient(sheet, participant, email, enabled))
+        recipients.append(Recipient(sheet, participant, email, enabled, whatsapp_number(item.get("whatsapp"), sheet)))
     if not recipients:
         raise ReportError("Cadastre pelo menos uma aba pessoal.")
     for attr in ("sheet", "participant"):
@@ -81,6 +92,12 @@ def load_settings(path: Path) -> Settings:
             raise ReportError(f"Cadastro duplicado no campo {attr}.")
     if any(r.sheet in ("Black", "Latam") for r in recipients):
         raise ReportError("As abas dos cartões não são destinatários.")
+    numbers = [r.whatsapp for r in recipients if r.enabled and r.whatsapp]
+    if len(numbers) != len(set(numbers)):
+        raise ReportError("Número de WhatsApp duplicado em cadastros ativos.")
+    whatsapp_enabled = data.get("whatsapp_enabled", False)
+    if not isinstance(whatsapp_enabled, bool):
+        raise ReportError("whatsapp_enabled deve ser true ou false.")
     input_source = data.get("input_source", "drive")
     if not isinstance(input_source, str) or input_source not in {"drive", "local"}:
         raise ReportError("input_source deve ser 'drive' ou 'local'.")
@@ -105,5 +122,5 @@ def load_settings(path: Path) -> Settings:
         local_path("output_dir", "outputs"), local_path("state_dir", "var"),
         local_path("google_token_file", str(hermes_home() / "google_token.json")),
         _clean_string(data.get("sender_name", DEFAULT_SENDER_NAME), "sender_name"),
-        tuple(recipients), owner_name, payment_footer, personal_copy_email,
+        tuple(recipients), owner_name, payment_footer, personal_copy_email, whatsapp_enabled,
     )

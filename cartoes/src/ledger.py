@@ -12,8 +12,12 @@ from .locking import run_lock
 from .models import Report
 
 
+def delivery_path(settings: Settings, channel: str) -> Path:
+    return settings.state_dir / ("deliveries-whatsapp.sqlite3" if channel == "whatsapp" else "deliveries.sqlite3")
+
+
 class Ledger:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, channel: str = "gmail"):
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         self.db.execute('''CREATE TABLE IF NOT EXISTS deliveries (
@@ -23,7 +27,8 @@ class Ledger:
             updated_at TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
             PRIMARY KEY (month,card,sheet))''')
         # Caller holds the process lock: no live sender can own these entries.
-        self.db.execute("UPDATE deliveries SET status='unknown', note='Execução interrompida; conferir no Gmail.' WHERE status='sending'")
+        self.db.execute("UPDATE deliveries SET status='unknown', note=? WHERE status='sending'",
+                        (f"Execução interrompida; conferir em {channel}.",))
         self.db.commit()
 
     def close(self):
@@ -32,24 +37,25 @@ class Ledger:
     def get(self, report: Report):
         return self.db.execute("SELECT * FROM deliveries WHERE month=? AND card=? AND sheet=?", (report.month, report.card, report.recipient.sheet)).fetchone()
 
-    def claim(self, report: Report, message_id: str, source_hash: str):
+    def claim(self, report: Report, message_id: str, source_hash: str, *, target: str | None = None):
         self.db.execute('''INSERT INTO deliveries VALUES (?,?,?,'sending',?,?,?,?, '')
             ON CONFLICT(month,card,sheet) DO UPDATE SET status='sending',recipient=excluded.recipient,
             message_id=excluded.message_id,source_hash=excluded.source_hash,updated_at=excluded.updated_at,note='' ''',
-            (report.month, report.card, report.recipient.sheet, report.recipient.email, message_id, source_hash, datetime.now(timezone.utc).isoformat()))
+            (report.month, report.card, report.recipient.sheet, target or report.recipient.email, message_id, source_hash, datetime.now(timezone.utc).isoformat()))
         self.db.commit()
 
-    def finish(self, report: Report, status: str, note: str = ""):
-        self.db.execute("UPDATE deliveries SET status=?,note=?,updated_at=? WHERE month=? AND card=? AND sheet=?",
-                        (status, note, datetime.now(timezone.utc).isoformat(), report.month, report.card, report.recipient.sheet))
+    def finish(self, report: Report, status: str, note: str = "", *, message_id: str | None = None):
+        self.db.execute("UPDATE deliveries SET status=?,note=?,updated_at=?,message_id=COALESCE(?,message_id) WHERE month=? AND card=? AND sheet=?",
+                        (status, note, datetime.now(timezone.utc).isoformat(), message_id, report.month, report.card, report.recipient.sheet))
         self.db.commit()
 
 
-def maintain_ledger(settings: Settings, month: str | None, card: str | None, recipient: str | None, resolve: str | None) -> None:
-    if not (settings.state_dir / "deliveries.sqlite3").exists():
+def maintain_ledger(settings: Settings, month: str | None, card: str | None, recipient: str | None, resolve: str | None, *, channel: str = "gmail") -> None:
+    path = delivery_path(settings, channel)
+    if not path.exists():
         raise ReportError("Ainda não existe histórico de envios.")
     with run_lock(settings.state_dir):
-        ledger = Ledger(settings.state_dir / "deliveries.sqlite3")
+        ledger = Ledger(path, channel)
         try:
             if resolve:
                 if not all((month, card, recipient)):

@@ -1,0 +1,6 @@
+name: cartoes_consulta
+version: 1.0.0
+description: Read-only, per-recipient card consultation on WhatsApp.
+kind: standalone
+provides_hooks:
+  - pre_gateway_dispatch

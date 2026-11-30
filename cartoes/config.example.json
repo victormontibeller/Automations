@@ -9,6 +9,7 @@
   "payment_footer": null,
   "personal_copy_email": null,
   "whatsapp_enabled": false,
+  "whatsapp_consultation_sheets": [],
   "recipients": [
     {"sheet": "Pessoa01", "participant": "Participante01", "email": null, "whatsapp": null},
     {"sheet": "Pessoa02", "participant": "Participante02", "email": null},

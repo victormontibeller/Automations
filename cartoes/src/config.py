@@ -28,6 +28,7 @@ class Settings:
     payment_footer: str | None = None
     personal_copy_email: str | None = None
     whatsapp_enabled: bool = False
+    whatsapp_consultation_sheets: tuple[str, ...] = ()
 
 
 def _clean_string(value: object, label: str) -> str:
@@ -98,6 +99,11 @@ def load_settings(path: Path) -> Settings:
     whatsapp_enabled = data.get("whatsapp_enabled", False)
     if not isinstance(whatsapp_enabled, bool):
         raise ReportError("whatsapp_enabled deve ser true ou false.")
+    consultation = data.get("whatsapp_consultation_sheets", [])
+    if not isinstance(consultation, list) or any(not isinstance(sheet, str) or not sheet for sheet in consultation):
+        raise ReportError("whatsapp_consultation_sheets deve ser uma lista de abas.")
+    if len(set(consultation)) != len(consultation) or not set(consultation) <= {r.sheet for r in recipients if r.enabled and r.whatsapp}:
+        raise ReportError("A consulta exige abas únicas de cadastros ativos com WhatsApp.")
     input_source = data.get("input_source", "drive")
     if not isinstance(input_source, str) or input_source not in {"drive", "local"}:
         raise ReportError("input_source deve ser 'drive' ou 'local'.")
@@ -122,5 +128,5 @@ def load_settings(path: Path) -> Settings:
         local_path("output_dir", "outputs"), local_path("state_dir", "var"),
         local_path("google_token_file", str(hermes_home() / "google_token.json")),
         _clean_string(data.get("sender_name", DEFAULT_SENDER_NAME), "sender_name"),
-        tuple(recipients), owner_name, payment_footer, personal_copy_email, whatsapp_enabled,
+        tuple(recipients), owner_name, payment_footer, personal_copy_email, whatsapp_enabled, tuple(consultation),
     )

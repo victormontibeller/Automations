@@ -14,6 +14,12 @@ _LID = re.compile(r'[0-9]{1,20}@lid')
 _SKIP = {'action': 'skip', 'reason': 'cartoes_consulta'}
 _NOTICE_SKIP = {'action': 'skip', 'reason': 'whatsapp_access_notice'}
 _NOTICE_SECONDS = 5 * 3600
+_PILOT_NOTICE = (
+    'Opa! Aqui é o Hermes. 👊\n\n'
+    'Por enquanto, por aqui você pode consultar só a sua própria fatura.\n'
+    'Pra consultar, mande *minha fatura black* ou *minha fatura latam*.\n\n'
+    'Em breve, teremos mais funcionalidades pros amigos do Vitão!'
+)
 _busy = False
 _next_request = 0.0
 
@@ -66,6 +72,24 @@ def _reserve_notice(store, user_id):
     return _claim_notice(store, keys, DECLINE_DEDUPE_SECONDS)
 
 
+def _is_pilot(phone):
+    project = Path.home() / 'Projetos/Automations/cartoes'
+    # Use exactly the same config loader and enrollment rule as the worker.
+    code = ('import sys; from pathlib import Path; from resumos_cartoes.config import load_settings; '
+            's=load_settings(Path(sys.argv[1])); phone=sys.stdin.read(16); '
+            'r=[r for r in s.recipients if r.enabled and r.whatsapp==phone]; '
+            'print(int(s.input_source=="drive" and len(r)==1 and r[0].sheet in s.whatsapp_consultation_sheets))')
+    try:
+        result = subprocess.run(
+            [str(project / '.venv/bin/python'), '-I', '-c', code, str(project / 'config.json')],
+            input=phone, encoding='utf-8', stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=3, check=True,
+        )
+        return result.stdout.strip() == '1'
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 async def _access_notice(event, gateway):
     source = event.source
     raw = event.raw_message
@@ -92,6 +116,10 @@ async def _access_notice(event, gateway):
     try:
         store = gateway._pairing_store_for(source)
         if store and await asyncio.to_thread(_reserve_notice, store, source.user_id):
+            phone = _PHONE.fullmatch(source.user_id)
+            if phone and (source.chat_id == source.user_id or _LID.fullmatch(source.chat_id)):
+                if await asyncio.to_thread(_is_pilot, phone[1]):
+                    text = _PILOT_NOTICE
             await adapter.send(source.chat_id, text)
     except Exception:
         pass  # A send may already have happened; do not emit a second notice.

@@ -132,7 +132,8 @@ class GatewayTests(IsolatedAsyncioTestCase):
         self.gateway._get_unauthorized_dm_behavior = lambda *a, **kw: 'decline'
         self.gateway._pairing_store_for = lambda source: object()
         self.gateway.config = SimpleNamespace(unauthorized_dm_decline_message='Oi!\n\nAviso de teste.')
-        with patch.object(self.plugin, '_reserve_notice', return_value=True):
+        with patch.object(self.plugin, '_reserve_notice', return_value=True), \
+             patch.object(self.plugin, '_is_pilot', return_value=False):
             self.assertEqual((await self.plugin.handle(event=self.event, gateway=self.gateway))['action'], 'skip')
             self.gateway._is_user_authorized_for_source = lambda source: True
             self.assertIsNone(await self.plugin.handle(event=self.event, gateway=self.gateway))
@@ -140,3 +141,22 @@ class GatewayTests(IsolatedAsyncioTestCase):
             self.source.chat_type = 'group'
             self.assertIsNone(await self.plugin.handle(event=self.event, gateway=self.gateway))
         self.adapter.send.assert_awaited_once_with(self.source.chat_id, 'Oi!\n\nAviso de teste.')
+
+    async def test_pilot_guidance_requires_verified_phone_and_open_notice_window(self):
+        self.event.text = 'bom dia'
+        self.adapter.send = AsyncMock()
+        self.gateway._is_user_authorized_for_source = lambda source: False
+        self.gateway._get_unauthorized_dm_behavior = lambda *a, **kw: 'decline'
+        self.gateway._pairing_store_for = lambda source: object()
+        self.gateway.config = SimpleNamespace(unauthorized_dm_decline_message='Aviso geral')
+        with patch.object(self.plugin, '_reserve_notice', side_effect=(False, True, True)), \
+             patch.object(self.plugin, '_is_pilot', return_value=True) as enrolled:
+            await self.plugin.handle(event=self.event, gateway=self.gateway)
+            self.adapter.send.assert_not_awaited()
+            await self.plugin.handle(event=self.event, gateway=self.gateway)
+            self.assertIn('minha fatura black', self.adapter.send.await_args.args[1])
+            self.source.user_id = self.source.chat_id
+            self.event.raw_message['senderId'] = self.source.user_id
+            await self.plugin.handle(event=self.event, gateway=self.gateway)
+            self.assertEqual(self.adapter.send.await_args.args[1], 'Aviso geral')
+            enrolled.assert_called_once_with('12025550101')

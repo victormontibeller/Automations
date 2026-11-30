@@ -174,6 +174,12 @@ Use the Baileys WhatsApp bridge in bot mode with DM intake permitted
 `decline` and **do not add pilot members as Hermes users**. Restart the gateway
 from outside the WhatsApp session after configuring it.
 
+For other private messages from unauthorized WhatsApp contacts, the plugin
+uses the already configured `decline` notice, at most once per sender every
+five hours. It does not change the message text, grant access, or handle email.
+It uses the installed gateway's private authorization and notice-store APIs;
+re-test notice delivery and the cooldown after updating Hermes.
+
 In the private `config.json`, set `whatsapp_consultation_sheets` to a list of
 exact active recipient sheet names for the pilot. An empty list disables all
 consultations without affecting the scheduled e-mail or WhatsApp sends.

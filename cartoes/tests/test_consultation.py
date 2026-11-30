@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from contextlib import nullcontext
 from decimal import Decimal
 import importlib.util
 from pathlib import Path
@@ -111,3 +112,31 @@ class GatewayTests(IsolatedAsyncioTestCase):
         with patch.object(self.plugin, '_prepare', return_value=None):
             self.assertEqual((await self.plugin.handle(event=self.event, gateway=self.gateway))['action'], 'skip')
         self.adapter.send_image_file.assert_not_awaited()
+
+    def test_notice_cooldown_uses_aliases_and_preserves_other_channels(self):
+        stamps = {'whatsapp:alternate': 10, 'email:other': 1}
+        store = SimpleNamespace(_locked=nullcontext, _decline_stamp_path=lambda: None,
+                                _load_json=lambda _: stamps.copy(),
+                                _save_json=lambda _, data: stamps.update(data))
+        with patch.object(self.plugin.time, 'time', return_value=10 + 5 * 3600 - 1):
+            self.assertFalse(self.plugin._claim_notice(store, {'whatsapp:alternate', 'whatsapp:phone'}, 86400))
+        with patch.object(self.plugin.time, 'time', return_value=10 + 5 * 3600):
+            self.assertTrue(self.plugin._claim_notice(store, {'whatsapp:alternate', 'whatsapp:phone'}, 86400))
+            self.assertFalse(self.plugin._claim_notice(store, {'whatsapp:phone'}, 86400))
+        self.assertEqual(stamps['email:other'], 1)
+
+    async def test_ordinary_unapproved_dm_gets_fixed_notice_but_owner_and_groups_do_not(self):
+        self.event.text = 'bom dia'
+        self.adapter.send = AsyncMock()
+        self.gateway._is_user_authorized_for_source = lambda source: False
+        self.gateway._get_unauthorized_dm_behavior = lambda *a, **kw: 'decline'
+        self.gateway._pairing_store_for = lambda source: object()
+        self.gateway.config = SimpleNamespace(unauthorized_dm_decline_message='Oi!\n\nAviso de teste.')
+        with patch.object(self.plugin, '_reserve_notice', return_value=True):
+            self.assertEqual((await self.plugin.handle(event=self.event, gateway=self.gateway))['action'], 'skip')
+            self.gateway._is_user_authorized_for_source = lambda source: True
+            self.assertIsNone(await self.plugin.handle(event=self.event, gateway=self.gateway))
+            self.gateway._is_user_authorized_for_source = lambda source: False
+            self.source.chat_type = 'group'
+            self.assertIsNone(await self.plugin.handle(event=self.event, gateway=self.gateway))
+        self.adapter.send.assert_awaited_once_with(self.source.chat_id, 'Oi!\n\nAviso de teste.')

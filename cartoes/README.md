@@ -164,6 +164,40 @@ number, even when scheduled WhatsApp delivery is off. The temporary image is pri
 and cleaned up after the attempt. The destination number is a local process argument.
 An accepted send is not proof that the recipient read it.
 
+**Optional on-demand consultation (separate pilot).** This is off by default.
+After installing the updated package and renderer in the project's `.venv`,
+copy `plugins/cartoes_consulta/` into the default Hermes profile's `plugins/`
+directory and enable the `cartoes_consulta` plugin. The shipped plugin expects
+`~/Projetos/Automations/cartoes/{config.json,.venv/}` on the gateway host.
+Use the Baileys WhatsApp bridge in bot mode with DM intake permitted
+(`pairing` on the bridge); keep the gateway's unauthorized-DM behavior as
+`decline` and **do not add pilot members as Hermes users**. Restart the gateway
+from outside the WhatsApp session after configuring it.
+
+In the private `config.json`, set `whatsapp_consultation_sheets` to a list of
+exact active recipient sheet names for the pilot. An empty list disables all
+consultations without affecting the scheduled e-mail or WhatsApp sends.
+In a direct conversation, send `minha fatura black` or `minha fatura latam`,
+optionally followed by the reference month (`YYYY-MM`). Without a month the
+request uses the current month in Brasília, including for Black; this does
+not change Black's scheduled previous-month rule. Only a verified phone JID
+can select a report. If the bridge exposes only an opaque LID, the request is
+not fulfilled. The reply goes to the same conversation, with the table as a
+PNG and the rest as its caption. The caption shows the Drive file's update
+time, not a per-sheet time. No e-mail, scheduled history, shared Drive links
+or access to the agent is involved. Validate with consenting pilot users
+before advertising the feature; unverified or unavailable requests do not
+send a report. Keep the existing default notice until the pilot passes.
+
+Suggested notice for enrolled users once the pilot is live:
+
+> Opa! Aqui é o Hermes. 👊
+>
+> Por enquanto, por aqui você pode consultar só a sua própria fatura.
+> Pra consultar, mande `minha fatura black` ou `minha fatura latam`.
+>
+> Em breve, teremos mais funcionalidades pros amigos do Vitão!
+
 Use `--history --channel whatsapp` to inspect the separate WhatsApp history.
 After checking the actual chat, use `--resolve sent` or `--resolve not-sent`
 with `--channel whatsapp`, `--month`, `--card`, and `--recipient` to reconcile an

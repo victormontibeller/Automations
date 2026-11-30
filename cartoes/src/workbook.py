@@ -27,7 +27,7 @@ def _money(value: object, cell: str) -> Decimal:
         raise ReportError(f"{cell}: valor monetário inválido.") from exc
 
 
-def read_reports(path: Path | BinaryIO, settings: Settings, card: str, month: str) -> list[Report]:
+def read_reports(path: Path | BinaryIO, settings: Settings, card: str, month: str, *, only_sheet: str | None = None) -> list[Report]:
     """Read primitive source cells; never evaluate formulas or trust their caches."""
     try:
         workbook = openpyxl.load_workbook(path, data_only=False, read_only=True)
@@ -66,7 +66,7 @@ def read_reports(path: Path | BinaryIO, settings: Settings, card: str, month: st
             raise ReportError(f"{source.title}: esperava uma linha TOTAL seguida de TOTAL GERAL.")
         reports = []
         for recipient in settings.recipients:
-            if not recipient.enabled:
+            if not recipient.enabled or (only_sheet is not None and recipient.sheet != only_sheet):
                 continue
             column = headers.get(recipient.participant.casefold())
             if column is None:

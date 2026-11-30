@@ -9,6 +9,14 @@ from .scheduling import validate_month
 
 def drive_workbook_bytes(settings: Settings, month: str) -> bytes:
     """Fetch exactly My Drive/<folder>/<year>/<month>.xlsx, with no fallback."""
+    return _read_workbook(settings, month, with_timestamp=False)[0]
+
+
+def drive_workbook_snapshot(settings: Settings, month: str) -> tuple[bytes, str | None]:
+    return _read_workbook(settings, month, with_timestamp=True)
+
+
+def _read_workbook(settings: Settings, month: str, *, with_timestamp: bool) -> tuple[bytes, str | None]:
     month = validate_month(month)
     year = month[:4]
     client = None
@@ -29,7 +37,16 @@ def drive_workbook_bytes(settings: Settings, month: str) -> bytes:
             raise ReportError(f"Arquivo {filename} não encontrado em Drive/{settings.drive_folder_name}/{year}.")
         if workbook.get("mimeType") != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
             raise ReportError(f"O arquivo {filename} no Drive não é um Excel .xlsx válido.")
-        return client.download_bytes(workbook["id"])
+        file_id = workbook["id"]
+        if not with_timestamp:
+            return client.download_bytes(file_id), None
+        def metadata():
+            return client.service.files().get(fileId=file_id, fields="version,modifiedTime").execute(num_retries=0)
+        before = metadata()
+        content = client.download_bytes(file_id)
+        after = metadata()
+        timestamp = after.get("modifiedTime") if before == after and after.get("version") else None
+        return content, timestamp if isinstance(timestamp, str) else None
     except AmbiguousItem as exc:
         raise ReportError(f"Há mais de um item chamado {description} no Google Drive; deixe apenas um caminho correspondente.") from exc
     except ReportError:
